@@ -9,27 +9,35 @@
 
 Terminal emulator for Soplos Linux.
 
-Tabs, split panes, an overview of all tabs, customizable color schemes, keybindings and images in the kitty graphics protocol, with the same look as the other Soplos 3.0 applications.
+Tabs, split panes, an overview of all tabs, customizable color schemes, keybindings and images in the kitty graphics protocol, built with Tauri 2: a Rust backend and a Svelte 4 + Tailwind CSS frontend, rendered through the system's WebKitGTK.
+
+## Installation
+
+Soplos Terminal comes preinstalled on Soplos Linux. If you need to install it manually:
+
+```bash
+sudo apt install soplos-terminal
+```
 
 ## Features
 
-- **Tabs and an overview.** Open it with the grid button or `Ctrl+Shift+O`: every tab is shown as a live miniature. Double click a tab to rename it; `Ctrl+Shift+PgUp`/`PgDn` reorder it. With a single tab the tab bar is hidden.
-- **Split panes.** Side by side or one over the other, with draggable dividers. A new pane starts in the directory of the one it came from.
-- **Images.** The kitty graphics protocol is supported: `fastfetch`, `kitten icat`, `timg`, `chafa` and others draw their images at full quality, scrolling with the text.
-- **Rendering by the computer.** WebGL where there is a GPU, a 2D canvas where there is not. The choice is automatic and can be changed in the settings.
-- **Settings & Configuration.** Categorized settings modal (`Ctrl+,`) for window theme (`dark`, `light`, `system`), language (8 native Soplos languages), color schemes (with the Soplos palette by default), font and size, opacity, padding, cursor, initial `columns × rows`, scrollback, copy on select, confirm on close, custom shortcuts, and shell.
-- **Find, context menu & drag-and-drop.** Search in output (`Ctrl+Shift+F`), right-click menu, middle-click primary paste, and dragging files onto the window inserts their quoted paths and keeps keyboard focus.
+- **Tabs and overview**: open it with the grid button or `Ctrl+Shift+O` to see every tab as a live miniature. Double click a tab to rename it; `Ctrl+Shift+PgUp`/`PgDn` reorder it. With a single tab the tab bar is hidden.
+- **Split panes**: side by side or one over the other, with draggable dividers. A new pane starts in the working directory of the active one.
+- **Images**: full support for the kitty graphics protocol (`fastfetch`, `kitten icat`, `timg`, `chafa`), scrolling with the text.
+- **Automatic rendering**: WebGL where a GPU is available, 2D canvas where it is not, with a runtime benchmark and manual override.
+- **Settings & Configuration**: categorized settings modal (`Ctrl+,` or `F1` for About) for window theme (`dark`, `light`, `system`), language, color schemes (with the Soplos palette by default), font and size, opacity, padding, cursor, initial `columns × rows`, scrollback, copy on select, confirm on close, custom shortcuts, and shell.
+- **Find, context menu & drag-and-drop**: search in output (`Ctrl+Shift+F`), right-click menu, middle-click primary paste, and dragging files onto the window inserts their quoted paths and keeps keyboard focus.
 
-## Shortcuts
+## Keyboard shortcuts
 
 All shortcuts can be customized in **Settings → Shortcuts**.
 
-| Keys | Action |
+| Shortcut | Action |
 |---|---|
 | `Ctrl+Shift+T` | New tab |
-| `Ctrl+Shift+W` | Close the pane (the tab, if it is the last one) |
+| `Ctrl+Shift+W` | Close the pane (or tab, if it is the last one) |
 | `Ctrl+Shift+N` | New window |
-| `Ctrl+Shift+D` / `Ctrl+Shift+E` | Split to the right / down |
+| `Ctrl+Shift+D` / `Ctrl+Shift+E` | Split right / down |
 | `Ctrl+Shift+←↑↓→` | Move between panes |
 | `Ctrl+Shift+O` | Show all tabs |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
@@ -41,7 +49,7 @@ All shortcuts can be customized in **Settings → Shortcuts**.
 | `Ctrl+Shift+K` | Clear screen |
 | `Ctrl` `+` / `-` / `0` | Zoom in / out / reset |
 | `F11` | Toggle full screen |
-| `F1` | About Soplos Terminal |
+| `F1` | Open About dialog |
 | `Ctrl+,` | Open settings |
 
 ## Configuration & CLI
@@ -54,38 +62,25 @@ Supported command-line options:
 - `-e COMMAND` (also `-x`, `--execute`, `--command`): run a command instead of the shell and keep the pane open when it finishes.
 - `--settings`: open the window with the Settings modal open.
 
+## Languages
+
+The interface is available in 8 languages: English, Español, Deutsch, Français, Italiano, Português, Română and Русский. It starts in the system language and falls back to English. The language can be changed at any time from **Settings → Appearance**.
+
 ## Architecture
 
-The terminal widget is [xterm.js](https://xtermjs.org) in a Tauri 2 window, with a Svelte 4 and Tailwind CSS frontend rendered through the system's WebKitGTK. The Rust backend opens the pseudo-terminal, starts the shell and filters its output: the graphics commands of the kitty protocol are taken out, decoded and sent to the page next to the text, in order, so an image is drawn where the cursor was.
+- **Frontend** (`src/`): Svelte 4 components (`Terminal`, categorized `SettingsPanel`, `AboutDialog`, `WindowControls`) and TypeScript modules (`panes`, `kitty`, `gpu`, `settings`, `themes`, `keybinds`, `i18n`).
+- **Backend** (`src-tauri/src/`): Rust modules for configuration (`config.rs`), pseudo-terminal (`pty.rs`), kitty graphics protocol (`kitty.rs`), WebKitGTK/IME fixes (`env.rs`), and the temporary `fastfetch` wrapper (`shims.rs`).
+- **Tests** (`tests/` & `src-tauri/`): Rust unit tests and frontend TypeScript unit tests.
 
-```
-src/                     Frontend (Svelte)
-  components/            Terminal, categorized settings modal, window buttons
-  lib/                   Panes, kitty graphics, GPU test, settings, themes, keybinds, i18n
-src-tauri/src/
-  config.rs              Persistent config (~/.config/soplos-terminal/config) and themes
-  pty.rs                 Pseudo-terminal and shell
-  kitty.rs               Kitty graphics protocol (with tests)
-  shims.rs               Temporary fastfetch wrapper
-tests/                   Frontend unit tests
-packaging/               Patch for fastfetch
-```
-
-## fastfetch
-
-In `type: auto`, fastfetch only uses the kitty graphics protocol when the name of the terminal is in a short list (kitty, ghostty, konsole, wezterm, wayst, warp); in any other it draws character art. Until it knows `soplos-terminal`, the shells of this terminal have a small wrapper that asks for the protocol, so a plain `fastfetch` shows the logo at full quality. It does not touch the system or the configuration. A patch for fastfetch that makes the wrapper unnecessary is in [`packaging/`](packaging/fastfetch-recognize-soplos-terminal.patch).
-
-## Development
+## Building
 
 ```bash
 npm install
 npm test               # frontend unit tests
-npm run tauri dev      # development window
+npm run tauri dev      # development
 npm run tauri build    # Debian package in src-tauri/target/release/bundle/deb
 ```
 
-Every launch opens its own independent window.
-
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+Copyright © 2026 Sergi Perich <info@soploslinux.com>. Published under the GPL-3.0-or-later license. See `LICENSE`.

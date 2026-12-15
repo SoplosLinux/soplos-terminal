@@ -5,6 +5,9 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <project_group>org.soplos</project_group>
+  <developer id="org.soplos">
+    <name>Sergi Perich</name>
+  </developer>
 
   <name>Soplos Terminal</name>
   <name xml:lang="en">Soplos Terminal</name>
@@ -28,13 +31,14 @@
 
   <description>
     <p>
-      Soplos Terminal has tabs with an overview, split panes and images in the
-      kitty graphics protocol, with the look of the other Soplos 3.0
-      applications. It draws with the GPU when there is one and with a 2D
-      canvas when there is not.
+      Soplos Terminal has tabs with an overview, split panes, customizable color
+      schemes and keybindings, persistent configuration and images in the kitty
+      graphics protocol, in the style of the other Soplos 3.0 applications. It
+      draws with the GPU when there is one and with a 2D canvas when there is not.
     </p>
     <p xml:lang="es">
-      Terminal de Soplos tiene pestañas con vista general, paneles divididos e
+      Terminal de Soplos tiene pestañas con vista general, paneles divididos,
+      esquemas de color y atajos personalizables, configuración persistente e
       imágenes con el protocolo gráfico de kitty, con el aspecto de las demás
       aplicaciones 3.0 de Soplos. Dibuja con la GPU si la hay y con un lienzo
       2D si no.
