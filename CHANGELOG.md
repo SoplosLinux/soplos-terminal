@@ -2,6 +2,13 @@
 
 All notable changes to Soplos Terminal are documented in this file.
 
+## [0.0.8] - 2026-12-15
+
+### Fixed
+
+- Apply inner terminal padding via `inset` rather than CSS padding on the FitAddon host so `FitAddon` measures the true available height and does not overflow the bottom edge when maximized.
+- Clip the root window container with `overflow-hidden`.
+
 ## [0.0.7] - 2026-12-15
 
 ### Added

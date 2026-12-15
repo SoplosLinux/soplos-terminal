@@ -419,7 +419,7 @@
   });
 </script>
 
-<div class="window-bg relative flex h-screen flex-col {$frameless && !$maximized ? 'window-card' : ''}">
+<div class="window-bg relative flex h-screen flex-col overflow-hidden {$frameless && !$maximized ? 'window-card' : ''}">
   <header class="flex h-[34px] shrink-0 items-center gap-1 border-b border-border/60 pl-2 pr-1.5" data-tauri-drag-region>
     {#if tabs.length > 1}
     <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="tablist">

@@ -415,7 +415,9 @@
   });
 </script>
 
-<div bind:this={host} class="term-host" class:hidden={!visible} style="padding:{$settings.padding}px" on:contextmenu={openMenu} on:auxclick={middleClick} role="presentation"></div>
+<div class="absolute inset-0" class:hidden={!visible} on:contextmenu={openMenu} on:auxclick={middleClick} role="presentation">
+  <div bind:this={host} class="term-host" style="inset:{$settings.padding}px"></div>
+</div>
 
 {#if searching && visible}
   <div class="absolute right-4 top-2 z-10 flex items-center gap-1 rounded-lg border border-border bg-panel px-2 py-1 shadow-lg">
@@ -448,10 +450,9 @@
 <style>
   .term-host {
     position: absolute;
-    inset: 0;
-    padding: 4px 4px 4px 8px;
+    inset: 6px;
   }
-  .term-host.hidden {
+  .hidden {
     visibility: hidden;
     pointer-events: none;
   }
