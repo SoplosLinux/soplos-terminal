@@ -2,6 +2,13 @@
 
 All notable changes to Soplos Terminal are documented in this file.
 
+## [0.0.7] - 2026-12-15
+
+### Added
+
+- Screenshots in README and AppStream metadata (`org.soplos.terminal.metainfo.xml`) across all 8 supported languages.
+- `F1` shortcut and header button to open the About dialog.
+
 ## [0.0.6] - 2026-12-15
 
 ### Added

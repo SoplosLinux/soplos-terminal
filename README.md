@@ -1,6 +1,6 @@
 # Soplos Terminal
 
-![Version](https://img.shields.io/badge/version-0.0.6-blue)
+![Version](https://img.shields.io/badge/version-0.0.7-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-green)
 ![Platform](https://img.shields.io/badge/platform-Linux-lightgrey)
 ![Tauri](https://img.shields.io/badge/Tauri-2-orange)
@@ -10,6 +10,13 @@
 Terminal emulator for Soplos Linux.
 
 Tabs, split panes, an overview of all tabs, customizable color schemes, keybindings and images in the kitty graphics protocol, built with Tauri 2: a Rust backend and a Svelte 4 + Tailwind CSS frontend, rendered through the system's WebKitGTK.
+
+## Screenshots
+
+| ![Terminal](src-tauri/resources/screenshots/screenshot01.png) Clean translucent window with Soplos colors | ![Kitty Graphics](src-tauri/resources/screenshots/screenshot02.png) Crisp image rendering with the kitty graphics protocol | ![Split Panes](src-tauri/resources/screenshots/screenshot03.png) Horizontal and vertical split panes with draggable dividers |
+|:---:|:---:|:---:|
+| ![Tab Overview](src-tauri/resources/screenshots/screenshot04.png) Live tab overview with htop and btop in Soplos colors | ![Appearance](src-tauri/resources/screenshots/screenshot05.png) Appearance settings with theme, language and color scheme preview | ![Font & Cursor](src-tauri/resources/screenshots/screenshot06.png) Font family presets, point size and cursor style |
+| ![Terminal & Window](src-tauri/resources/screenshots/screenshot07.png) Shell, scrollback, initial columns/rows and close confirmation | ![Shortcuts](src-tauri/resources/screenshots/screenshot08.png) Interactive keyboard shortcuts editor | ![Performance](src-tauri/resources/screenshots/screenshot09.png) Automatic WebGL/Canvas renderer and config file path |
 
 ## Installation
 
