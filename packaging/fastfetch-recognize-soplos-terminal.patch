@@ -1,0 +1,10 @@
+--- a/src/logo/logo.c	2026-12-13 17:18:46.479522073 +0100
++++ b/src/logo/logo.c	2026-12-13 17:18:46.480769877 +0100
+@@ -713,6 +713,7 @@
+                 ffStrbufIgnCaseEqualS(&terminal->processName, "wezterm") ||
+                 ffStrbufIgnCaseEqualS(&terminal->processName, "wayst") ||
+                 ffStrbufIgnCaseEqualS(&terminal->processName, "ghostty") ||
++                ffStrbufIgnCaseEqualS(&terminal->processName, "soplos-terminal") ||
+         #ifdef __APPLE__
+                 ffStrbufIgnCaseEqualS(&terminal->processName, "WarpTerminal") ||
+         #else

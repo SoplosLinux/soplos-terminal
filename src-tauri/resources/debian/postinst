@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Offer Soplos Terminal as an x-terminal-emulator. A low priority keeps the choice
+# of the user: it only becomes the default when nothing else is set to manual.
+if [ "$1" = "configure" ] && command -v update-alternatives >/dev/null 2>&1; then
+    update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/soplos-terminal 30 || true
+fi
+exit 0
