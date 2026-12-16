@@ -4,21 +4,12 @@
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { open as openUrl } from "@tauri-apps/plugin-shell";
-  import { Terminal } from "@xterm/xterm";
-  import { FitAddon } from "@xterm/addon-fit";
-  import { WebglAddon } from "@xterm/addon-webgl";
-  import { CanvasAddon } from "@xterm/addon-canvas";
-  import { SearchAddon } from "@xterm/addon-search";
-  import { WebLinksAddon } from "@xterm/addon-web-links";
-  import { Unicode11Addon } from "@xterm/addon-unicode11";
-  import "@xterm/xterm/css/xterm.css";
   import { get } from "svelte/store";
   import { settings, activeScheme, activeKeybinds, t, DEFAULTS, toPx, type Settings } from "../lib/settings";
-  import { toXtermTheme } from "../lib/themes";
   import { formatCombo, matchAction } from "../lib/keybinds";
-  import { advice, chooseRenderer, detectVm, rendererInUse, scheduleBenchmark, type RendererKind } from "../lib/gpu";
+  import { advice, chooseRenderer, rendererInUse, scheduleBenchmark, type RendererKind } from "../lib/gpu";
   import { showToast } from "../lib/toast";
-  import { Kitty, type Command } from "../lib/kitty";
+  import { TermView, type ImageCommand } from "../lib/term/view";
 
   /** Directory the shell starts in. */
   export let cwd: string | null = null;
@@ -32,10 +23,10 @@
   const dispatch = createEventDispatcher<{ title: string; exit: void; cwd: string; ready: { cellW: number; cellH: number } }>();
 
   let host: HTMLDivElement;
-  let term: Terminal;
-  let fit: FitAddon;
-  let search: SearchAddon;
+  let view: TermView;
   let searchBox: HTMLInputElement;
+  /** The shell could not be started: shown instead of the screen. */
+  let startError = "";
   let searching = false;
   let query = "";
   let notFound = false;
@@ -54,117 +45,64 @@
   let infoTimer: number | undefined;
   let frame = 0;
   let current: Settings;
-  let renderAddon: { dispose(): void } | undefined;
   let renderChoice = "";
   let foundGpu: "unknown" | RendererKind = "unknown";
   const unsubscribeAdvice = advice.subscribe((value) => {
     const changed = value !== foundGpu;
     foundGpu = value;
     // The speed test finished after the terminal opened: switch only if it says so.
-    if (changed && term && current?.renderer === "auto") useRenderer();
+    if (changed && view && current?.renderer === "auto") useRenderer();
   });
-  let kitty: Kitty | undefined;
-  // What arrives from the shell, kept in order: text and graphics commands.
-  type Frame = { text: Uint8Array } | { cmd: Command; pixels: Uint8Array };
-  const inbox: Frame[] = [];
-  let pumping = false;
 
   const unsubscribe = settings.subscribe((value) => {
-    const prevPadding = current?.padding;
     current = value;
-    if (!term) return;
-    term.options.fontSize = toPx(value.fontSize);
-    term.options.fontFamily = value.fontFamily;
-    term.options.cursorStyle = value.cursor;
-    term.options.cursorBlink = value.cursorBlink;
-    term.options.scrollback = value.scrollback;
+    if (!view) return;
+    view.setOptions({ fontSize: toPx(value.fontSize), fontFamily: value.fontFamily, cursorStyle: value.cursor, cursorBlink: value.cursorBlink });
     if (value.renderer !== renderChoice) useRenderer();
-    if (prevPadding !== value.padding || true) refit();
+    refit();
   });
 
   const unsubscribeScheme = activeScheme.subscribe((scheme) => {
-    if (!term) return;
-    term.options.theme = toXtermTheme(scheme);
+    view?.setOptions({ scheme });
   });
 
   /** Draw with WebGL where the machine has a GPU, with a 2D canvas where it has not. */
-  function useRenderer(force?: RendererKind) {
-    renderAddon?.dispose();
-    renderAddon = undefined;
+  function useRenderer() {
     renderChoice = current.renderer;
-    let kind = force ?? chooseRenderer(current.renderer, foundGpu);
-    if (kind === "webgl") {
-      try {
-        const webgl = new WebglAddon();
-        // A GPU that fails later (driver reset, no memory) must not leave a blank terminal.
-        webgl.onContextLoss(() => useRenderer("canvas"));
-        term.loadAddon(webgl);
-        renderAddon = webgl;
-      } catch {
-        kind = "canvas";
-      }
-    }
-    if (kind === "canvas") {
-      try {
-        const canvas = new CanvasAddon();
-        term.loadAddon(canvas);
-        renderAddon = canvas;
-      } catch {
-        // Neither: the DOM renderer is slow but always works.
-      }
-    }
-    rendererInUse.set(kind);
+    view.setOptions({ backend: chooseRenderer(current.renderer, foundGpu) });
+    rendererInUse.set(view.rendererInUse);
   }
 
   /**
-   * Write the output of the shell. A graphics command waits until the text before it
-   * has been parsed, because the image goes where the cursor is by then.
+   * What the backend sends, in order: `[1]` an image command, `[2]` the lines of the screen
+   * that changed.
    */
-  async function pump() {
-    if (pumping) return;
-    pumping = true;
-    while (inbox.length && !closed) {
-      const frame = inbox.shift()!;
-      if ("text" in frame) {
-        term.write(frame.text);
-      } else {
-        await new Promise<void>((done) => term.write("", done));
-        kitty?.handle(frame.cmd, frame.pixels);
-      }
-    }
-    pumping = false;
-  }
-
   function receive(data: ArrayBuffer | number[]) {
+    if (closed) return;
     const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
-    if (bytes[0] === 0) {
-      inbox.push({ text: bytes.subarray(1) });
-    } else {
+    if (bytes[0] === 2) {
+      view.update(new DataView(bytes.buffer, bytes.byteOffset + 1, bytes.byteLength - 1));
+    } else if (bytes[0] === 1) {
       const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1);
       const header = new TextDecoder().decode(bytes.subarray(5, 5 + length));
-      inbox.push({ cmd: JSON.parse(header) as Command, pixels: bytes.subarray(5 + length) });
+      view.image(JSON.parse(header) as ImageCommand, bytes.subarray(5 + length));
     }
-    void pump();
   }
 
   function refit() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       if (!visible || !host || host.clientWidth < 10 || host.clientHeight < 10) return;
-      try {
-        fit.fit();
-      } catch {
-        // Not laid out yet.
-      }
+      view?.fit();
     });
   }
 
   export function focus() {
-    term?.focus();
+    view?.focus();
   }
 
   export async function copy() {
-    const text = term?.getSelection();
+    const text = view?.getSelection();
     if (!text) return;
     await writeClipboard(text);
     showToast(get(t).copiedToast);
@@ -191,7 +129,7 @@
       area.select();
       const ok = document.execCommand("copy");
       area.remove();
-      term?.focus();
+      view?.focus();
       if (ok) return;
     } catch {
       // Fall through to the plugin.
@@ -201,7 +139,7 @@
 
   export async function paste() {
     const text = await readText();
-    if (text) term.paste(text);
+    if (text) view?.paste(text);
   }
 
   export function zoom(delta: number) {
@@ -215,17 +153,12 @@
 
   /** Type text at the prompt as if pasted (a file dropped on the window). */
   export function insert(text: string) {
-    term?.paste(text);
+    view?.paste(text);
   }
 
-  /** Select everything up to the last line with text, not the empty rows below the prompt. */
+  /** Select everything up to the last character with text, not the empty trailing columns or rows. */
   export function selectAll() {
-    if (!term) return;
-    const buffer = term.buffer.active;
-    let last = buffer.length - 1;
-    while (last >= 0 && !(buffer.getLine(last)?.translateToString(true).trim())) last--;
-    if (last < 0) term.clearSelection();
-    else term.selectLines(0, last);
+    view?.selectAll();
   }
 
   /** Is a program (not the shell) running here? Closing would end it. */
@@ -246,18 +179,17 @@
 
   function closeSearch() {
     searching = false;
-    search?.clearDecorations();
-    term?.focus();
+    view?.clearSearch();
+    view?.focus();
   }
 
   function find(forward: boolean) {
     if (!query) {
       notFound = false;
-      search.clearDecorations();
+      view.clearSearch();
       return;
     }
-    const options = { caseSensitive: false, decorations: { matchOverviewRuler: "#ff7d2e", activeMatchColorOverviewRuler: "#ff7d2e", matchBackground: "#ff7d2e44", activeMatchBackground: "#ff7d2e99" } };
-    notFound = !(forward ? search.findNext(query, options) : search.findPrevious(query, options));
+    notFound = !view.find(query, forward);
   }
 
   function onSearchKey(e: KeyboardEvent) {
@@ -284,128 +216,111 @@
     else if (action === "all") selectAll();
     else if (action === "clear") clear();
     else openSearch();
-    if (action !== "find") term?.focus();
+    if (action !== "find") view?.focus();
   }
 
   function middleClick(e: MouseEvent) {
     if (e.button !== 1 || !lastSelection) return;
     e.preventDefault();
-    term.paste(lastSelection);
+    view?.paste(lastSelection);
   }
 
+  /** Clear the screen and the history, keeping the prompt line. */
   export function clear() {
-    term?.clear();
+    if (id) void invoke("pty_clear", { id }).catch(() => {});
   }
 
   // A canvas that was hidden may come back blank: draw every row again.
-  $: if (visible && term) {
+  $: if (visible && view) {
     refit();
-    requestAnimationFrame(() => term?.refresh(0, term.rows - 1));
+    requestAnimationFrame(() => view?.refresh());
   }
   // Wait for the pane to be shown: an element that is still hidden cannot take the keyboard.
-  $: if (visible && focused && term) requestAnimationFrame(() => term?.focus());
+  $: if (visible && focused && view) requestAnimationFrame(() => view?.focus());
 
   onMount(async () => {
-    await detectVm();
-    term = new Terminal({
-      allowTransparency: true,
-      allowProposedApi: true,
+    view = new TermView(host, {
       fontSize: toPx(current.fontSize),
       fontFamily: current.fontFamily,
       cursorStyle: current.cursor,
       cursorBlink: current.cursorBlink,
-      scrollback: current.scrollback,
-      theme: toXtermTheme(get(activeScheme)),
-      macOptionIsMeta: true,
-      // Programs ask the size of the window in cells and pixels (CSI 14/16/18 t)
-      // to scale an image; without an answer fastfetch prints "PNG" instead of its logo.
-      windowOptions: { getWinSizePixels: true, getCellSizePixels: true, getWinSizeChars: true },
-      drawBoldTextInBrightColors: false,
+      scheme: get(activeScheme),
+      backend: chooseRenderer(current.renderer, foundGpu),
     });
-    fit = new FitAddon();
-    term.loadAddon(fit);
-    search = new SearchAddon();
-    term.loadAddon(search);
-    term.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch(() => {})));
-    const unicode = new Unicode11Addon();
-    term.loadAddon(unicode);
-    term.unicode.activeVersion = "11";
-
-    term.open(host);
-    useRenderer();
-    // Fonts are loaded lazily: a cell measured with the fallback font leaves the glyphs off the
-    // grid once the real one arrives. Measure again when they are ready.
-    void document.fonts?.ready.then(() => {
-      if (!term) return;
-      const family = current.fontFamily;
-      term.options.fontFamily = family + ", monospace";
-      term.options.fontFamily = family;
-      refit();
-    });
+    renderChoice = current.renderer;
+    rendererInUse.set(view.rendererInUse);
     scheduleBenchmark();
-    kitty = new Kitty(term);
-    fit.fit();
-    const screen = term.element?.querySelector(".xterm-screen") as HTMLElement | null;
-    if (screen && term.cols > 0 && term.rows > 0) {
-      dispatch("ready", { cellW: screen.clientWidth / term.cols, cellH: screen.clientHeight / term.rows });
-    }
+    // The view measures the cell again when the fonts finish loading; the grid follows it.
+    void document.fonts?.ready.then(() => refit());
+    const cell = view.cellSize();
+    dispatch("ready", { cellW: cell.width, cellH: cell.height });
 
-    term.attachCustomKeyEventHandler((e) => {
-      // Shortcuts of the app are handled in App.svelte; keep them out of the shell.
-      if (matchAction(e, get(activeKeybinds)) !== null) return false;
-      return true;
-    });
-
-    term.onData((data) => {
+    // Shortcuts of the app are handled in App.svelte; keep them out of the shell.
+    view.keyFilter = (e) => matchAction(e, get(activeKeybinds)) !== null;
+    view.onData = (data) => {
       if (held) {
         // The command has ended: Enter closes the pane, the rest is ignored.
         if (data.includes("\r")) dispatch("exit");
         return;
       }
-      void invoke("pty_write", { id, data }).catch(() => {});
-    });
-    term.onBinary((data) => void invoke("pty_write", { id, data }).catch(() => {}));
-    term.onResize(({ cols, rows }) => void invoke("pty_resize", { id, cols, rows }).catch(() => {}));
-    term.onTitleChange((title) => {
+      if (id) void invoke("pty_write", { id, data }).catch(() => {});
+    };
+    view.onResize = (cols, rows, cellW, cellH) => {
+      if (id) void invoke("pty_resize", { id, cols, rows, cellW, cellH }).catch(() => {});
+    };
+    view.onTitle = (title) => {
       oscTitle = title;
-      dispatch("title", title);
-    });
-    term.onSelectionChange(() => {
-      if (!term.hasSelection()) {
+      if (title) dispatch("title", title);
+    };
+    view.onOpenLink = (url) => void openUrl(url).catch(() => {});
+    view.onRendererFallback = (reason) => {
+      console.error("soplos-terminal: GPU renderer failed:", reason);
+      rendererInUse.set(view.rendererInUse);
+    };
+    view.onSelectionChange = () => {
+      if (!view.hasSelection()) {
         clearTimeout(copyTimer);
         lastAutoCopied = "";
         return;
       }
-      const sel = term.getSelection();
+      const sel = view.getSelection();
       lastSelection = sel;
       if (current.copyOnSelect && sel && sel !== lastAutoCopied) {
         clearTimeout(copyTimer);
         copyTimer = window.setTimeout(() => {
-          if (term.hasSelection()) {
-            const currentSel = term.getSelection();
-            if (currentSel && currentSel !== lastAutoCopied) {
-              lastAutoCopied = currentSel;
-              void copy();
-            }
+          const currentSel = view.getSelection();
+          if (currentSel && currentSel !== lastAutoCopied) {
+            lastAutoCopied = currentSel;
+            void copy();
           }
         }, 180);
       }
-    });
+    };
 
     const channel = new Channel<ArrayBuffer | number[]>();
     channel.onmessage = receive;
 
     try {
+      const px = window.devicePixelRatio || 1;
       id = await invoke<number>("pty_open", {
         onData: channel,
-        cols: term.cols,
-        rows: term.rows,
+        cols: view.cols || 80,
+        rows: view.rows || 24,
         cwd,
         shell: current.shell || null,
         run,
+        emulate: true,
+        scrollback: current.scrollback,
+        cellW: Math.round(cell.width * px),
+        cellH: Math.round(cell.height * px),
       });
+      // The window may have changed size while the shell was starting (a tiling compositor
+      // such as Sway sizes it right after it opens): those resizes had no shell to go to, so
+      // the shell gets the size it really has now.
+      view.fit();
+      void invoke("pty_resize", { id, cols: view.cols, rows: view.rows, cellW: Math.round(cell.width * px), cellH: Math.round(cell.height * px) }).catch(() => {});
     } catch (e) {
-      term.write(`\r\n\x1b[31mCould not start the shell: ${e}\x1b[0m\r\n`);
+      startError = `Could not start the shell: ${e}`;
       return;
     }
 
@@ -413,8 +328,8 @@
       if (event.payload !== id || closed) return;
       if (run && !held) {
         held = true;
-        term.write(`\r\n\x1b[2m[${get(t).processFinished}]\x1b[0m\r\n`);
-        term.focus();
+        void invoke("pty_print", { id, text: `\r\n\x1b[2m[${get(t).processFinished}]\x1b[0m\r\n` }).catch(() => {});
+        view.focus();
       } else {
         dispatch("exit");
       }
@@ -434,7 +349,7 @@
     void poll();
     infoTimer = window.setInterval(poll, 1500);
 
-    if (visible && focused) term.focus();
+    if (visible && focused) view.focus();
   });
 
   onDestroy(() => {
@@ -448,14 +363,15 @@
     clearTimeout(copyTimer);
     cancelAnimationFrame(frame);
     if (id) void invoke("pty_close", { id });
-    renderAddon = undefined;
-    kitty?.dispose();
-    term?.dispose();
+    view?.dispose();
   });
 </script>
 
 <div class="absolute inset-0" class:hidden={!visible} on:contextmenu={openMenu} on:auxclick={middleClick} role="presentation">
   <div bind:this={host} class="term-host" style="inset:{$settings.padding}px"></div>
+  {#if startError}
+    <div class="absolute left-3 top-2 text-[12px] text-danger">{startError}</div>
+  {/if}
 </div>
 
 {#if searching && visible}
@@ -495,11 +411,7 @@
     visibility: hidden;
     pointer-events: none;
   }
-  .term-host :global(.xterm),
-  .term-host :global(.xterm-viewport) {
-    background-color: transparent !important;
-  }
-  .term-host :global(.xterm-viewport) {
+  .term-host :global(.soplos-term-viewport) {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--color-border)) transparent;
   }

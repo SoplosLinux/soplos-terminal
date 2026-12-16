@@ -2,7 +2,7 @@
 //! speak and `fastfetch`, `kitten icat`, `timg`, `chafa` or `yazi` use to show
 //! an image in its original quality.
 //!
-//! The terminal widget (xterm.js) ignores APC strings, so they are taken out of
+//! The terminal emulator (`vt`) ignores APC strings, so they are taken out of
 //! the shell's output here: chunks are put together, files are read and
 //! compressed data is inflated, and the page gets the result as a frame next
 //! to the plain text, in order. The page draws the image; this side answers the

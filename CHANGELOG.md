@@ -2,6 +2,25 @@
 
 All notable changes to Soplos Terminal are documented in this file.
 
+## [0.1.0] - 2026-12-17
+
+### Changed
+
+- Own terminal emulator: xterm.js and its addons are gone. Escape sequences are interpreted in Rust (`src-tauri/src/vt`): screen, scrollback, alternate screen, scroll regions, insert/delete, tab stops, DEC line drawing, SGR with true color and the five underline styles, OSC 0/2/7/8, mouse modes 9/1000/1002/1003 with SGR, UTF-8 and urxvt encodings, bracketed paste, focus events, cursor shape (DECSCUSR), and answers to DA, DSR, DECRQM, DECRQSS, XTVERSION and the window size queries (CSI 14/16/18 t). After each read the page receives only the lines that changed.
+- Own renderer for the screen, with WebGL2 or a 2D canvas. Box drawing, block elements and powerline separators are drawn as shapes that fill the cell.
+- The page handles the keyboard (with input methods), the mouse, selection by character, word or line, paste, search and links itself.
+- Images of the kitty graphics protocol are anchored to their line by the backend and removed with the screen they belong to.
+- The automatic renderer no longer switches to the 2D canvas inside virtual machines (that change in 0.0.9 hid the cause instead of fixing it).
+
+### Fixed
+
+- Black boxes behind underlined text with the WebGL renderer, on virtual machines and on real hardware. The cause was in the WebGL renderer of xterm.js: underlined cells got a background rectangle filled with the opaque theme background.
+- Typing after an autosuggestion of zsh appeared at the end of the line in tiling compositors such as Sway: the size of the window set by the compositor while the shell was starting never reached the shell, which kept the initial width.
+
+### Known issues
+
+- Lines do not reflow when the width of the window changes.
+
 ## [0.0.9] - 2026-12-16
 
 ### Fixed

@@ -1,6 +1,6 @@
 [package]
 name = "soplos-terminal"
-version = "0.0.9"
+version = "0.1.0"
 description = "Soplos Terminal"
 authors = ["Sergi Perich <info@soploslinux.com>"]
 license = "GPL-3.0-or-later"

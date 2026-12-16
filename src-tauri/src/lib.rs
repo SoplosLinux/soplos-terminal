@@ -1,8 +1,10 @@
 mod config;
+mod engine;
 mod env;
 mod kitty;
 mod pty;
 mod shims;
+mod vt;
 
 pub use env::{configure_webkit_renderer, fix_unreachable_input_method};
 
@@ -10,7 +12,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, State};
@@ -22,6 +24,8 @@ use pty::Pty;
 struct Sessions {
     next: AtomicU32,
     map: Mutex<HashMap<u32, Pty>>,
+    /// The screen of each shell, when the terminal emulator of this program draws it.
+    engines: Mutex<HashMap<u32, Arc<Mutex<engine::Engine>>>>,
 }
 
 #[derive(serde::Serialize)]
@@ -33,57 +37,9 @@ struct Info {
     busy: bool,
 }
 
-/// What the page receives is a sequence of frames: `[0] text bytes` or
-/// `[1] [u32 header length] [JSON header] [pixels]`, in the order they were
-/// produced, so an image is drawn where the cursor was when it arrived.
-struct Output {
-    channel: Channel<InvokeResponseBody>,
-    writer: std::fs::File,
-    pending: Vec<u8>,
-    open: bool,
-}
-
-impl Output {
-    fn send(&mut self, frame: Vec<u8>) {
-        if self.channel.send(InvokeResponseBody::Raw(frame)).is_err() {
-            self.open = false;
-        }
-    }
-
-    fn flush(&mut self) {
-        if self.pending.is_empty() {
-            return;
-        }
-        let mut frame = Vec::with_capacity(self.pending.len() + 1);
-        frame.push(0);
-        frame.append(&mut self.pending);
-        self.send(frame);
-    }
-}
-
-impl kitty::Sink for Output {
-    fn data(&mut self, bytes: &[u8]) {
-        self.pending.extend_from_slice(bytes);
-    }
-
-    fn frame(&mut self, header: String, payload: Vec<u8>) {
-        self.flush();
-        let mut frame = Vec::with_capacity(5 + header.len() + payload.len());
-        frame.push(1);
-        frame.extend_from_slice(&(header.len() as u32).to_be_bytes());
-        frame.extend_from_slice(header.as_bytes());
-        frame.extend_from_slice(&payload);
-        self.send(frame);
-    }
-
-    fn reply(&mut self, text: &str) {
-        use std::io::Write;
-        let _ = self.writer.write_all(text.as_bytes());
-    }
-}
-
-/// Open a shell. Its output goes to `on_data` as raw bytes, with no encoding in
-/// between; `pty-exit` is emitted with the id when the shell ends.
+/// Open a shell. Its screen is kept by the terminal emulator of this program, and `on_data`
+/// gets what changed after each read (see `engine`); `pty-exit` is emitted with the id when
+/// the shell ends.
 #[tauri::command]
 fn pty_open(
     app: AppHandle,
@@ -94,6 +50,9 @@ fn pty_open(
     cwd: Option<String>,
     shell: Option<String>,
     run: Option<Vec<String>>,
+    scrollback: Option<u32>,
+    cell_w: Option<u32>,
+    cell_h: Option<u32>,
 ) -> Result<u32, String> {
     let shell = pty::default_shell(shell.as_deref());
     let dir = cwd.map(PathBuf::from).filter(|p| p.is_dir());
@@ -110,16 +69,28 @@ fn pty_open(
 
     // Replies to the program (answers of the graphics protocol) go to the same pty.
     let writer = reader.try_clone().map_err(|e| e.to_string())?;
+    let engine = Arc::new(Mutex::new(engine::Engine::new(
+        on_data,
+        writer,
+        cols.max(1) as usize,
+        rows.max(1) as usize,
+        scrollback.unwrap_or(10_000) as usize,
+        (cell_w.unwrap_or(8), cell_h.unwrap_or(16)),
+    )));
+    sessions.engines.lock().unwrap().insert(id, engine.clone());
     std::thread::spawn(move || {
         let mut filter = kitty::Filter::new();
-        let mut sink = Output { channel: on_data, writer, pending: Vec::new(), open: true };
         let mut buf = vec![0u8; 64 * 1024];
-        while sink.open {
+        loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    filter.feed(&buf[..n], &mut sink);
-                    sink.flush();
+                    let mut e = engine.lock().unwrap();
+                    filter.feed(&buf[..n], &mut *e);
+                    e.flush();
+                    if !e.open {
+                        break;
+                    }
                 }
             }
         }
@@ -136,9 +107,35 @@ fn pty_write(sessions: State<Sessions>, id: u32, data: String) -> Result<(), Str
 }
 
 #[tauri::command]
-fn pty_resize(sessions: State<Sessions>, id: u32, cols: u16, rows: u16) {
+fn pty_resize(sessions: State<Sessions>, id: u32, cols: u16, rows: u16, cell_w: Option<u32>, cell_h: Option<u32>) {
+    // The screen first, so the program redraws on a screen of the new size.
+    if let Some(engine) = sessions.engines.lock().unwrap().get(&id) {
+        let mut e = engine.lock().unwrap();
+        let cell = e.emu.term.cell_pixels();
+        e.resize(cols.max(1) as usize, rows.max(1) as usize, (cell_w.unwrap_or(cell.0), cell_h.unwrap_or(cell.1)));
+    }
     if let Some(pty) = sessions.map.lock().unwrap().get(&id) {
         pty.resize(cols.max(1), rows.max(1));
+    }
+}
+
+/// Show a note of this program on the screen of a shell (not sent to the shell).
+#[tauri::command]
+fn pty_print(sessions: State<Sessions>, id: u32, text: String) {
+    if let Some(engine) = sessions.engines.lock().unwrap().get(&id) {
+        let mut e = engine.lock().unwrap();
+        e.emu.feed(text.as_bytes());
+        e.flush();
+    }
+}
+
+/// Clear the screen and the scrollback, keeping the prompt line.
+#[tauri::command]
+fn pty_clear(sessions: State<Sessions>, id: u32) {
+    if let Some(engine) = sessions.engines.lock().unwrap().get(&id) {
+        let mut e = engine.lock().unwrap();
+        e.emu.term.clear_keeping_prompt();
+        e.flush();
     }
 }
 
@@ -146,6 +143,7 @@ fn pty_resize(sessions: State<Sessions>, id: u32, cols: u16, rows: u16) {
 #[tauri::command]
 fn pty_close(sessions: State<Sessions>, id: u32) {
     sessions.map.lock().unwrap().remove(&id);
+    sessions.engines.lock().unwrap().remove(&id);
 }
 
 #[tauri::command]
@@ -163,12 +161,6 @@ const RUN_FLAGS: [&str; 4] = ["-e", "-x", "--execute", "--command"];
 /// (`--working-directory DIR`, `--working-directory=DIR`, `--cwd`, `-w` or a bare
 /// path, as file managers pass it for "Open terminal here"), else the folder the
 /// program was launched from, else the home directory.
-/// WebGL draws black boxes behind recoloured text on virtual GPUs; the UI uses canvas there.
-#[tauri::command]
-fn in_vm() -> bool {
-    crate::env::is_running_in_vm()
-}
-
 #[tauri::command]
 fn home_dir() -> Option<String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -358,9 +350,10 @@ pub fn run() {
             pty_write,
             pty_resize,
             pty_close,
+            pty_print,
+            pty_clear,
             pty_info,
             home_dir,
-            in_vm,
             startup_command,
             default_shell,
             new_window,

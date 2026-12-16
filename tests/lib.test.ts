@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 
 import { FULL, layout, leaves, neighbor, removeLeaf, splitLeaf, type Leaf } from "../src/lib/panes";
 import { encodeOverrides, formatCombo, normalizeCombo, resolveKeybinds } from "../src/lib/keybinds";
-import { BUILTIN_SCHEMES, findScheme, hexToRgbTuple, toXtermTheme } from "../src/lib/themes";
+import { BUILTIN_SCHEMES, findScheme, hexToRgbTuple } from "../src/lib/themes";
 import { LOCALES, getStrings, normalizeLocale } from "../src/lib/i18n";
 
 const leaf = (id: number): Leaf => ({ kind: "leaf", id, start: null, cwd: null, title: `p${id}` });
@@ -47,15 +47,12 @@ describe("keybinds", () => {
 });
 
 describe("themes", () => {
-  it("defaults to Soplos palette and converts to transparent xterm theme", () => {
+  it("defaults to the Soplos palette", () => {
     const scheme = findScheme("soplos", []);
     assert.equal(scheme.id, "soplos");
     assert.equal(scheme.background, "#1a1a1a");
     assert.equal(hexToRgbTuple(scheme.background), "26 26 26");
-
-    const xterm = toXtermTheme(scheme);
-    assert.equal(xterm.background, "#00000000");
-    assert.equal(xterm.blue, "#ef5a33");
+    assert.equal(scheme.blue, "#ef5a33");
     assert.ok(BUILTIN_SCHEMES.length >= 7);
   });
 });

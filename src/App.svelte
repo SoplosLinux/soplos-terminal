@@ -38,6 +38,7 @@
   let showAbout = false;
   let area: HTMLElement;
   let overview = false;
+  let overviewIndex = 0;
   let W = 0;
   let H = 0;
   const views: Record<number, Terminal> = {};
@@ -86,6 +87,7 @@
 
   function openOverview() {
     overview = true;
+    overviewIndex = Math.max(0, tabs.findIndex((t) => t.id === activeId));
     // The keyboard must not stay in a shell behind the cards.
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -284,7 +286,33 @@
       if (key === "Escape") return stop(e, () => closeAbout());
       return;
     }
-    if (overview && key === "Escape") return stop(e, closeOverview);
+    if (overview) {
+      if (key === "Escape") return stop(e, closeOverview);
+      if (key === "Enter" || key === " ") {
+        const target = tabs[overviewIndex];
+        if (target) return stop(e, () => pick(target.id));
+        return;
+      }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey) {
+        const cols = Math.min(tabs.length, W > 760 ? 3 : 2);
+        if (key === "ArrowRight" || (key === "Tab" && !e.shiftKey)) {
+          return stop(e, () => (overviewIndex = (overviewIndex + 1) % tabs.length));
+        }
+        if (key === "ArrowLeft" || (key === "Tab" && e.shiftKey)) {
+          return stop(e, () => (overviewIndex = (overviewIndex - 1 + tabs.length) % tabs.length));
+        }
+        if (key === "ArrowDown") {
+          return stop(e, () => (overviewIndex = Math.min(tabs.length - 1, overviewIndex + cols)));
+        }
+        if (key === "ArrowUp") {
+          return stop(e, () => (overviewIndex = Math.max(0, overviewIndex - cols)));
+        }
+        if (/^[1-9]$/.test(key)) {
+          const tab = tabs[Number(key) - 1];
+          if (tab) return stop(e, () => pick(tab.id));
+        }
+      }
+    }
     const view = activeTab ? views[activeTab.focus] : undefined;
     const action = matchAction(e, $activeKeybinds);
     if (action) {
@@ -338,7 +366,7 @@
     if (showSettings || showAbout || overview) return;
     void tick().then(() => {
       const active = document.activeElement as HTMLElement | null;
-      const typing = active && (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA") && !active.classList.contains("xterm-helper-textarea");
+      const typing = active && (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA") && !active.classList.contains("soplos-term-input");
       if (!typing && activeTab) views[activeTab.focus]?.focus();
     });
   }
@@ -607,7 +635,7 @@
             </button>
           </div>
           <button
-            class="absolute inset-x-0 bottom-0 rounded-md border-2 transition-colors {shown ? 'border-primary' : 'border-border hover:border-primary/60'}"
+            class="absolute inset-x-0 bottom-0 rounded-md border-2 transition-colors {ti === overviewIndex ? 'border-primary ring-2 ring-primary/40' : shown ? 'border-primary/60' : 'border-border hover:border-primary/60'}"
             style="top:{CARD_TITLE}px"
             aria-label={tabTitle(tab)}
             on:click={() => pick(tab.id)}

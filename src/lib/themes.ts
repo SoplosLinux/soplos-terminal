@@ -1,5 +1,3 @@
-import type { ITheme } from "@xterm/xterm";
-
 export interface ColorScheme {
   id: string;
   label: string;
@@ -209,15 +207,6 @@ export const BUILTIN_SCHEMES: ColorScheme[] = [
 
 export function findScheme(id: string, custom: ColorScheme[]): ColorScheme {
   return custom.find((s) => s.id === id) ?? BUILTIN_SCHEMES.find((s) => s.id === id) ?? BUILTIN_SCHEMES[0];
-}
-
-/** Convert a color scheme to an xterm.js theme with transparent background so `.window-bg` controls opacity. */
-export function toXtermTheme(scheme: ColorScheme): ITheme {
-  const { id: _id, label: _label, background: _bg, ...colors } = scheme;
-  return {
-    ...colors,
-    background: "#00000000",
-  };
 }
 
 /** Convert `#rrggbb` into `"r g b"` for CSS `rgb(var(--window-bg-rgb) / ...)`. */

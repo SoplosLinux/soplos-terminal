@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { writable } from "svelte/store";
 import type { RendererChoice } from "./settings";
 
@@ -74,16 +73,6 @@ void main(){
 let probed: GpuInfo | undefined;
 
 /** Ask the browser once what graphics it really has. */
-/** Set at start-up from the host: a virtual machine, whose GPU the webview cannot name. */
-export let inVm = false;
-export async function detectVm() {
-  try {
-    inVm = await invoke<boolean>("in_vm");
-  } catch {
-    inVm = false;
-  }
-}
-
 export function probeGpu(): GpuInfo {
   if (probed) return probed;
   probed = { webgl: false, software: false, name: "", ms: 0 };
@@ -134,7 +123,6 @@ export function scheduleBenchmark() {
 export function chooseRenderer(choice: RendererChoice, found: "unknown" | RendererKind): RendererKind {
   if (choice === "compatible") return "canvas";
   if (choice === "gpu") return "webgl";
-  if (inVm) return "canvas";
   return found === "canvas" ? "canvas" : "webgl";
 }
 

@@ -29,7 +29,7 @@ pub fn fix_unreachable_input_method() {
     std::env::set_var("GTK_IM_MODULE", "gtk-im-context-simple");
 }
 
-pub fn is_running_in_vm() -> bool {
+fn is_running_in_vm() -> bool {
     const NEEDLES: [&str; 6] = ["vmware", "virtualbox", "qemu", "kvm", "xen", "innotek"];
     for path in [
         "/sys/class/dmi/id/sys_vendor",
