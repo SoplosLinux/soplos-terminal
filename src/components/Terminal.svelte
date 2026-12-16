@@ -16,7 +16,7 @@
   import { settings, activeScheme, activeKeybinds, t, DEFAULTS, toPx, type Settings } from "../lib/settings";
   import { toXtermTheme } from "../lib/themes";
   import { formatCombo, matchAction } from "../lib/keybinds";
-  import { advice, chooseRenderer, rendererInUse, scheduleBenchmark, type RendererKind } from "../lib/gpu";
+  import { advice, chooseRenderer, detectVm, rendererInUse, scheduleBenchmark, type RendererKind } from "../lib/gpu";
   import { showToast } from "../lib/toast";
   import { Kitty, type Command } from "../lib/kitty";
 
@@ -166,8 +166,37 @@
   export async function copy() {
     const text = term?.getSelection();
     if (!text) return;
-    await writeText(text);
+    await writeClipboard(text);
     showToast(get(t).copiedToast);
+  }
+
+  /**
+   * Put text on the CLIPBOARD selection. The webview's own clipboard goes through GDK, which
+   * is the Wayland client that has the keyboard focus, so the compositor accepts it. The
+   * native plugin (data-control / X11 through Xwayland) is the fallback: on a VM it can lose
+   * the selection to the guest agent that watches the clipboard.
+   */
+  async function writeClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Not allowed without a user gesture, or not available: try the next way.
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      term?.focus();
+      if (ok) return;
+    } catch {
+      // Fall through to the plugin.
+    }
+    await writeText(text);
   }
 
   export async function paste() {
@@ -277,6 +306,7 @@
   $: if (visible && focused && term) requestAnimationFrame(() => term?.focus());
 
   onMount(async () => {
+    await detectVm();
     term = new Terminal({
       allowTransparency: true,
       allowProposedApi: true,
@@ -303,6 +333,15 @@
 
     term.open(host);
     useRenderer();
+    // Fonts are loaded lazily: a cell measured with the fallback font leaves the glyphs off the
+    // grid once the real one arrives. Measure again when they are ready.
+    void document.fonts?.ready.then(() => {
+      if (!term) return;
+      const family = current.fontFamily;
+      term.options.fontFamily = family + ", monospace";
+      term.options.fontFamily = family;
+      refit();
+    });
     scheduleBenchmark();
     kitty = new Kitty(term);
     fit.fit();

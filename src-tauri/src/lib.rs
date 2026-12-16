@@ -163,6 +163,12 @@ const RUN_FLAGS: [&str; 4] = ["-e", "-x", "--execute", "--command"];
 /// (`--working-directory DIR`, `--working-directory=DIR`, `--cwd`, `-w` or a bare
 /// path, as file managers pass it for "Open terminal here"), else the folder the
 /// program was launched from, else the home directory.
+/// WebGL draws black boxes behind recoloured text on virtual GPUs; the UI uses canvas there.
+#[tauri::command]
+fn in_vm() -> bool {
+    crate::env::is_running_in_vm()
+}
+
 #[tauri::command]
 fn home_dir() -> Option<String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -354,6 +360,7 @@ pub fn run() {
             pty_close,
             pty_info,
             home_dir,
+            in_vm,
             startup_command,
             default_shell,
             new_window,

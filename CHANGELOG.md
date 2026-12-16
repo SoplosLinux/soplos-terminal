@@ -2,6 +2,14 @@
 
 All notable changes to Soplos Terminal are documented in this file.
 
+## [0.0.9] - 2026-12-16
+
+### Fixed
+
+- Black boxes behind recoloured text (zsh-syntax-highlighting) on virtual GPUs: in `auto` mode the 2D canvas renderer is now used inside a virtual machine instead of WebGL.
+- Copy (Ctrl+Shift+C) goes through the webview clipboard first, with the native plugin as a fallback, for Wayland sessions where the native path lost the selection.
+- Measure the character cell again once the fonts have loaded, to keep glyphs on the cell grid.
+
 ## [0.0.8] - 2026-12-15
 
 ### Fixed
