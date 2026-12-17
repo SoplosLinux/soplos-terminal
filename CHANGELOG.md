@@ -2,6 +2,13 @@
 
 All notable changes to Soplos Terminal are documented in this file.
 
+## [0.1.1] - 2026-12-17
+
+### Fixed
+
+- Send printable characters (including space and `AltGr` characters) directly on `keydown` in [keys.ts](src/lib/term/keys.ts) and remove `white-space: nowrap` from the hidden textarea in [view.ts](src/lib/term/view.ts), preventing WebKitGTK from turning spaces into non-breaking spaces (`U+00A0`) across X11 and Wayland desktops.
+- Default `LANG`/`LC_ALL` to `C.UTF-8` when the session has `C`/`POSIX` or no locale set in [pty.rs](src-tauri/src/pty.rs), preventing `zsh` from miscounting multi-byte prompt symbols and jumping the cursor to the right edge.
+
 ## [0.1.0] - 2026-12-17
 
 ### Changed

@@ -161,7 +161,7 @@ export class TermView {
     this.textarea.setAttribute("autocapitalize", "off");
     this.textarea.setAttribute("spellcheck", "false");
     this.textarea.setAttribute("aria-label", "Terminal input");
-    this.textarea.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;overflow:hidden;white-space:nowrap;z-index:-1";
+    this.textarea.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;overflow:hidden;z-index:-1";
 
     this.root.append(this.viewport, this.surface, this.textarea);
     host.appendChild(this.root);

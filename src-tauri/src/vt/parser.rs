@@ -28,6 +28,7 @@ impl Params {
     }
 
     /// The parameter `i` with its sub-parameters.
+    #[allow(dead_code)]
     pub fn group(&self, i: usize) -> &[Option<u32>] {
         self.groups.get(i).map(|g| g.as_slice()).unwrap_or(&[])
     }

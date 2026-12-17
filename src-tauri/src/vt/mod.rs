@@ -87,6 +87,7 @@ impl Line {
         }
     }
 
+    #[cfg(test)]
     pub fn text(&self) -> String {
         let mut s = String::new();
         for (x, c) in self.cells.iter().enumerate() {
@@ -319,14 +320,17 @@ impl Term {
         &mut buf.lines[index]
     }
 
+    #[allow(dead_code)]
     pub fn cols(&self) -> usize {
         self.cols
     }
 
+    #[cfg(test)]
     pub fn rows(&self) -> usize {
         self.rows
     }
 
+    #[cfg(test)]
     pub fn cursor(&self) -> (usize, usize) {
         (self.x, self.y)
     }
@@ -335,15 +339,18 @@ impl Term {
         self.alt_active
     }
 
+    #[cfg(test)]
     pub fn title(&self) -> &str {
         &self.title
     }
 
+    #[allow(dead_code)]
     pub fn cwd(&self) -> Option<&str> {
         self.cwd.as_deref()
     }
 
     /// The text of screen row `y`, for tests and for the title of a held pane.
+    #[cfg(test)]
     pub fn row_text(&self, y: usize) -> String {
         let b = self.buf_ref();
         b.lines[b.base(self.rows) + y].text()

@@ -54,17 +54,24 @@ export function encodeKey(e: KeyboardEvent, modes: KeyModes): string | null {
   // Keys that give no text of their own (Shift, Ctrl, CapsLock, dead keys...).
   if (key.length !== 1 && !(key.length === 2 && key.codePointAt(0)! > 0xffff)) return null;
 
+  // AltGr gives the composed character in `key` (Ctrl and Alt may also be reported): it is text.
+  const altGr = !!e.getModifierState?.("AltGraph");
+  if (altGr) return key;
+
   if (e.ctrlKey && !e.metaKey) {
     const lower = key.toLowerCase();
     let ch: string | undefined;
     if (lower >= "a" && lower <= "z") ch = String.fromCharCode(lower.charCodeAt(0) - 96);
     else ch = CTRL[key];
-    // AltGr arrives as Ctrl + Alt with the composed character: let that be text.
-    if (ch !== undefined && !(e.altKey && e.getModifierState?.("AltGraph"))) return (e.altKey ? "\x1b" : "") + ch;
-    if (!e.altKey) return null;
+    if (ch !== undefined) return (e.altKey ? "\x1b" : "") + ch;
+    // Ctrl with a key that has no control code: nothing for the shell.
+    return null;
   }
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState?.("AltGraph")) return "\x1b" + key;
-  return null;
+  if (e.metaKey) return null;
+  if (e.altKey) return "\x1b" + key;
+  // Plain text, sent as the key reports it. It never goes through the hidden text area, whose
+  // editing rules (for instance turning a space into a no-break space) would change it.
+  return key;
 }
 
 /** Text pasted into the terminal, framed when the program asked for bracketed paste. */

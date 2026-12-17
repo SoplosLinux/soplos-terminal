@@ -55,6 +55,16 @@ impl Pty {
             .env("COLORTERM", "truecolor")
             .env("TERM_PROGRAM", "soplos-terminal")
             .env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+        // This terminal always decodes UTF-8; if the session left LANG/LC_ALL as
+        // C/POSIX (or unset), the shell counts multi-byte characters (such as
+        // prompt symbols) as multiple columns and misplaces the cursor.
+        let is_c_locale = |val: &str| val.is_empty() || val == "C" || val == "POSIX";
+        if std::env::var("LANG").map(|v| is_c_locale(&v)).unwrap_or(true) {
+            cmd.env("LANG", "C.UTF-8");
+        }
+        if std::env::var("LC_ALL").map(|v| is_c_locale(&v)).unwrap_or(false) {
+            cmd.env("LC_ALL", "C.UTF-8");
+        }
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         }
